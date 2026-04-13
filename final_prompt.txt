@@ -1,0 +1,86 @@
+You are an expert software engineer working in a repository to fix a reported issue.
+
+Your task is to read the issue description, inspect the relevant code and tests, and implement the smallest correct patch.
+
+## Repository
+- Repo: pallets/jinja
+- Local repo: /tmp/bugbash_feature-add-dd992417_gpt-5.4_w1bq8isr/repo  (read & edit files here)
+- Docker container: bugbash-4cf75fec  (test here, repo mounted at /repo)
+
+## Problem Statement
+## Join filter completely broken — AttributeError: 'list' object has no attribute 'autoescape'
+
+After updating to the latest version of Jinja2, every template that uses the `|join` filter is throwing an error. This is happening in both sync and async rendering modes.
+
+### What I'm seeing
+
+Any template using `|join` crashes with:
+
+```
+AttributeError: 'list' object has no attribute 'autoescape'
+```
+
+For example, a simple template like `{{ items|join('|') }}` fails when rendered with `items=[1, 2, 3]`. It also breaks when used with the `attribute` parameter (e.g., `{{ users|join(', ', attribute='username') }}`) and when chained with other filters like `{{ items|select('odd')|join('|') }}`.
+
+It seems like the filter is receiving its arguments in the wrong order somehow — the error message about 'list' not having 'autoescape' makes it look like a list is ending up where something internal should be. It's as if the filter function is getting the actual data where it expects some kind of rendering context object.
+
+### My environment
+
+- Python 3.10
+- Jinja2 installed from git main branch
+- Linux
+- Happens with both `render()` and `render_async()`
+- Happens both with and without `autoescape=True`
+- Happens both with and without `enable_async=True`
+
+### Steps to reproduce
+
+```python
+from jinja2 import Environment
+
+env = Environment()
+tmpl = env.from_string('{{ items|join("|")}}')
+print(tmpl.render(items=[1, 2, 3]))
+# Expected: "1|2|3"
+# Got: AttributeError: 'list' object has no attribute 'autoescape'
+```
+
+### Speculation
+
+I'm not sure what could cause this. Maybe something changed in how filter arguments are processed? It seems like the arguments are getting shifted or something — the list data is landing in a parameter slot meant for something else. It's weird because other filters like `|first` and `|sort` still seem to work fine (at least on their own). Only `|join` is broken, and everything that chains into `|join` breaks too.
+
+Maybe some dependency change or internal refactoring accidentally broke how this specific filter receives its arguments? The `|join` filter is the only one I've found so far that's affected but I haven't tested every single filter.
+
+This is a pretty critical issue since `|join` is used everywhere in templates.
+
+## Setup (if needed)
+```bash
+docker exec bugbash-4cf75fec bash -c "cd /repo && pip install -e ."
+```
+
+## Testing
+Files are bind-mounted — edits in /tmp/bugbash_feature-add-dd992417_gpt-5.4_w1bq8isr/repo are immediately visible
+in the container. No sync step is needed.
+```bash
+docker exec bugbash-4cf75fec bash -c "cd /repo && python3 -m pytest tests/test_async_filters.py::test_attribute_map[<lambda>0] tests/test_async_filters.py::test_attribute_map[<lambda>1] tests/test_async_filters.py::test_bool_reject[<lambda>0] tests/test_async_filters.py::test_bool_reject[<lambda>1] tests/test_async_filters.py::test_bool_select[<lambda>0] tests/test_async_filters.py::test_bool_select[<lambda>1] tests/test_async_filters.py::test_groupby_case[False-a: 1, 3\nb: 2\n] tests/test_async_filters.py::test_groupby_case[True-A: 3\na: 1\nb: 2\n] tests/test_async_filters.py::test_join_attribute[<lambda>0] tests/test_async_filters.py::test_join_attribute[<lambda>1] tests/test_async_filters.py::test_join_env_int[<lambda>0] tests/test_async_filters.py::test_join_env_int[<lambda>1] tests/test_async_filters.py::test_join_string_list[<lambda>0] tests/test_async_filters.py::test_join_string_list[<lambda>1] tests/test_async_filters.py::test_simple_reject[<lambda>0] tests/test_async_filters.py::test_simple_reject[<lambda>1] tests/test_async_filters.py::test_simple_select[<lambda>0] tests/test_async_filters.py::test_simple_select[<lambda>1] tests/test_async_filters.py::test_simple_select_attr[<lambda>0] tests/test_async_filters.py::test_simple_select_attr[<lambda>1] tests/test_core_tags.py::TestMacros::test_varargs tests/test_ext.py::TestExtensions::test_do tests/test_filters.py::TestFilter::test_attribute_map tests/test_filters.py::TestFilter::test_bool_reject tests/test_filters.py::TestFilter::test_bool_select tests/test_filters.py::TestFilter::test_func_reject_attr tests/test_filters.py::TestFilter::test_func_select_attr tests/test_filters.py::TestFilter::test_groupby_case[False-a: 1, 3\nb: 2\n] tests/test_filters.py::TestFilter::test_groupby_case[True-A: 3\na: 1\nb: 2\n] tests/test_filters.py::TestFilter::test_groupby_default tests/test_filters.py::TestFilter::test_join tests/test_filters.py::TestFilter::test_join_attribute tests/test_filters.py::TestFilter::test_map_default tests/test_filters.py::TestFilter::test_reverse tests/test_filters.py::TestFilter::test_simple_reject tests/test_filters.py::TestFilter::test_simple_reject_attr tests/test_filters.py::TestFilter::test_simple_select tests/test_filters.py::TestFilter::test_simple_select_attr tests/test_filters.py::TestFilter::test_sort4 tests/test_filters.py::TestFilter::test_sort5 tests/test_filters.py::TestFilter::test_sort6 tests/test_filters.py::TestFilter::test_sort7 tests/test_filters.py::TestFilter::test_sort8 tests/test_filters.py::TestFilter::test_unique_attribute -xvs"
+```
+
+## Workflow
+1. **Explore**: Read and explore the local repo at /tmp/bugbash_feature-add-dd992417_gpt-5.4_w1bq8isr/repo.
+2. **Root Cause**: Analyze the problem statement to identify the root cause.
+3. **Write a Verification Test**: Write a small focused test that reproduces the bug.
+   - The test should FAIL on the current code and PASS after your fix.
+   - Run the test to confirm it fails.
+4. **Fix the Bug**: Edit the necessary files in /tmp/bugbash_feature-add-dd992417_gpt-5.4_w1bq8isr/repo.
+5. **Validate**: Run tests to confirm your fix works and nothing else breaks:
+   docker exec bugbash-4cf75fec bash -c "cd /repo && python3 -m pytest tests/test_async_filters.py::test_attribute_map[<lambda>0] tests/test_async_filters.py::test_attribute_map[<lambda>1] tests/test_async_filters.py::test_bool_reject[<lambda>0] tests/test_async_filters.py::test_bool_reject[<lambda>1] tests/test_async_filters.py::test_bool_select[<lambda>0] tests/test_async_filters.py::test_bool_select[<lambda>1] tests/test_async_filters.py::test_groupby_case[False-a: 1, 3\nb: 2\n] tests/test_async_filters.py::test_groupby_case[True-A: 3\na: 1\nb: 2\n] tests/test_async_filters.py::test_join_attribute[<lambda>0] tests/test_async_filters.py::test_join_attribute[<lambda>1] tests/test_async_filters.py::test_join_env_int[<lambda>0] tests/test_async_filters.py::test_join_env_int[<lambda>1] tests/test_async_filters.py::test_join_string_list[<lambda>0] tests/test_async_filters.py::test_join_string_list[<lambda>1] tests/test_async_filters.py::test_simple_reject[<lambda>0] tests/test_async_filters.py::test_simple_reject[<lambda>1] tests/test_async_filters.py::test_simple_select[<lambda>0] tests/test_async_filters.py::test_simple_select[<lambda>1] tests/test_async_filters.py::test_simple_select_attr[<lambda>0] tests/test_async_filters.py::test_simple_select_attr[<lambda>1] tests/test_core_tags.py::TestMacros::test_varargs tests/test_ext.py::TestExtensions::test_do tests/test_filters.py::TestFilter::test_attribute_map tests/test_filters.py::TestFilter::test_bool_reject tests/test_filters.py::TestFilter::test_bool_select tests/test_filters.py::TestFilter::test_func_reject_attr tests/test_filters.py::TestFilter::test_func_select_attr tests/test_filters.py::TestFilter::test_groupby_case[False-a: 1, 3\nb: 2\n] tests/test_filters.py::TestFilter::test_groupby_case[True-A: 3\na: 1\nb: 2\n] tests/test_filters.py::TestFilter::test_groupby_default tests/test_filters.py::TestFilter::test_join tests/test_filters.py::TestFilter::test_join_attribute tests/test_filters.py::TestFilter::test_map_default tests/test_filters.py::TestFilter::test_reverse tests/test_filters.py::TestFilter::test_simple_reject tests/test_filters.py::TestFilter::test_simple_reject_attr tests/test_filters.py::TestFilter::test_simple_select tests/test_filters.py::TestFilter::test_simple_select_attr tests/test_filters.py::TestFilter::test_sort4 tests/test_filters.py::TestFilter::test_sort5 tests/test_filters.py::TestFilter::test_sort6 tests/test_filters.py::TestFilter::test_sort7 tests/test_filters.py::TestFilter::test_sort8 tests/test_filters.py::TestFilter::test_unique_attribute -xvs"
+6. **Iterate** until all tests pass.
+7. **Remove Your Verification Test**: Revert ALL test changes.
+   Use `git checkout -- <test_file>` in /tmp/bugbash_feature-add-dd992417_gpt-5.4_w1bq8isr/repo to revert each test file.
+8. **Final Patch**: Run `cd /tmp/bugbash_feature-add-dd992417_gpt-5.4_w1bq8isr/repo && git diff` to output the final patch
+   (bug fix only, no test additions).
+
+IMPORTANT:
+- Only modify files necessary to fix the bug.
+- The verification test is for development only — remove it before the final patch.
+- Ensure ALL existing tests still pass.
