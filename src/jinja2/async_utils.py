@@ -18,10 +18,7 @@ def async_variant(normal_func):  # type: ignore
     def decorator(async_func):  # type: ignore
         pass_arg = _PassArg.from_obj(normal_func)
 
-        # Normalize eval_context handling: both undecorated functions
-        # and functions with @pass_eval_context should use the unified
-        # eval_context injection pattern for consistent argument processing.
-        need_eval_context = pass_arg is None or pass_arg is _PassArg.eval_context
+        need_eval_context = pass_arg is None
 
         if pass_arg is _PassArg.environment:
 
